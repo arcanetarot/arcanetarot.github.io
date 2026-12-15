@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="description" content="Draw a daily Tarot card and explore illustrated spreads with Neon Arcane Tarot.">
+  <meta name="theme-color" content="#170f19">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Neon Arcane">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>Neon Arcane Tarot</title>
+  <style>
+    html, body { margin: 0; background: #170f19; color: #f8eafa; }
+    .loading {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      gap: 1rem;
+      text-align: center;
+      font: 1.1rem Georgia, serif;
+    }
+    .loading img { width: 64px; margin: auto; }
+  </style>
+</head>
+<body>
+  <div class="loading" id="loading" role="status">
+    <img src="icons/Icon-192.png" alt="">
+    Loading Neon Arcane Tarot…
+  </div>
+  <noscript>Enable JavaScript to open Neon Arcane Tarot.</noscript>
+  <script>
+    window.addEventListener('flutter-first-frame', () => {
+      document.getElementById('loading')?.remove();
+    }, { once: true });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
