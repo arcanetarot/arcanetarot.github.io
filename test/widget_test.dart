@@ -1,6 +1,7 @@
-import 'dart:ui';
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,16 +10,19 @@ import 'package:neon_arcane_tarot/src/arcane_style.dart';
 import 'package:neon_arcane_tarot/src/deck.dart';
 import 'package:neon_arcane_tarot/src/reading_store.dart';
 
-Future<ReadingStore> startApp(WidgetTester tester, {double width = 390}) async {
+Future<ReadingStore> startApp(
+  WidgetTester tester, {
+  double width = 390,
+  List<String> history = const [],
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 844);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({'readings.v1': history});
   final store = ReadingStore(await SharedPreferences.getInstance())..restore();
   await tester.pumpWidget(NeonArcaneApp(store: store));
-  await tester.tap(find.text('Enter the world of wisdom'));
-  await tester.pumpAndSettle();
+  await tapText(tester, 'Enter the world of wisdom');
   return store;
 }
 
@@ -29,17 +33,79 @@ Future<void> tapText(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> goBack(WidgetTester tester) async {
+  await tester.tap(
+    find.byWidgetPredicate(
+      (widget) => widget is DiamondIcon && widget.label == 'Back',
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _FixedIndex implements Random {
+  const _FixedIndex(this.index);
+
+  final int index;
+
+  @override
+  int nextInt(int max) {
+    if (index < 0 || index >= max) throw RangeError.range(index, 0, max - 1);
+    return index;
+  }
+
+  @override
+  bool nextBool() => throw UnsupportedError('This draw only needs an index');
+
+  @override
+  double nextDouble() =>
+      throw UnsupportedError('This draw only needs an index');
+}
+
 void main() {
-  test('deck contains 78 unique cards and spreads draw without repeats', () {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('all 78 unique card illustrations are bundled and readable', () async {
     expect(deck, hasLength(78));
     expect(cardsById, hasLength(78));
-    expect(deck.where((card) => card.suit == Suit.major), hasLength(22));
-    for (final spread in Spread.values) {
+    for (final suit in Suit.values) {
       expect(
-        drawSpread(spread, Random(42)).toSet(),
-        hasLength(spread.positions.length),
+        deck.where((card) => card.suit == suit),
+        hasLength(suit == Suit.major ? 22 : 14),
       );
     }
+
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final files = manifest.listAssets().where(
+      (path) => path.startsWith('assets/cards/'),
+    );
+    expect(files, unorderedEquals(deck.map((card) => card.image)));
+    for (final card in deck) {
+      expect(
+        (await rootBundle.load(card.image)).lengthInBytes,
+        greaterThan(12),
+      );
+    }
+  });
+
+  test('personal daily draws can choose every card', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = ReadingStore(await SharedPreferences.getInstance())
+      ..restore();
+    final date = DateTime(2026, 12, 15);
+    expect([
+      for (var index = 0; index < deck.length; index++)
+        store.pickDaily(date, _FixedIndex(index)).cards.single,
+    ], orderedEquals(deck));
+
+    final first = store.pickDaily(date, const _FixedIndex(0));
+    await store.save(first);
+    expect(store.pickDaily(date, const _FixedIndex(1)), same(first));
+
+    final tomorrow = DateTime(2026, 12, 16);
+    final second = store.pickDaily(tomorrow, const _FixedIndex(1));
+    await store.save(second);
+    expect(second.cards.single, isNot(first.cards.single));
+    expect(store.readings, [second, first]);
   });
 
   testWidgets('daily card is saved once and can be revisited', (tester) async {
@@ -50,12 +116,7 @@ void main() {
     expect(find.text(name), findsOneWidget);
     await tapText(tester, 'View reading');
     expect(find.text(name), findsOneWidget);
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) => widget is DiamondIcon && widget.label == 'Back',
-      ),
-    );
-    await tester.pumpAndSettle();
+    await goBack(tester);
     await tapText(tester, 'Daily Card');
     expect(find.text(name), findsOneWidget);
     expect(store.readings, hasLength(1));
@@ -64,30 +125,92 @@ void main() {
     expect(restored.dailyFor(DateTime.now())?.cards.single.name, name);
   });
 
-  testWidgets('three-card spread reveals, stores and filters a reading', (
+  testWidgets('first personal daily draw keeps older Death in history', (
     tester,
   ) async {
-    final store = await startApp(tester, width: 320);
-    await tapText(tester, 'Tarot\nSpreads');
-    await tapText(tester, '3');
+    final store = await startApp(
+      tester,
+      history: [
+        jsonEncode({
+          'spread': 'daily',
+          'createdAt': DateTime.now().toIso8601String(),
+          'cards': ['m-13'],
+        }),
+      ],
+    );
+    expect(store.readings.single.cards.single.name, 'Death');
+    expect(store.dailyFor(DateTime.now()), isNull);
+
+    await tapText(tester, 'Daily Card');
     await tapText(tester, 'Reveal card');
-    await tapText(tester, 'Reveal next card');
-    await tapText(tester, 'Reveal next card');
-    expect(store.readings.single.cards.toSet(), hasLength(3));
+    final daily = store.dailyFor(DateTime.now())!;
+    expect(daily.cards.single.id, isNot('m-13'));
+    expect(store.readings.last.cards.single.id, 'm-13');
+    expect(store.readings, hasLength(2));
+
     await tapText(tester, 'View reading');
-    expect(find.text('Your spread'), findsOneWidget);
-    for (var i = 0; i < 2; i++) {
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) => widget is DiamondIcon && widget.label == 'Back',
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-    await tapText(tester, 'Reading\nHistory');
-    expect(find.text('Three cards'), findsOneWidget);
-    await tapText(tester, 'Daily');
-    expect(find.text('No readings for this spread'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    await goBack(tester);
+    await tapText(tester, 'Daily Card');
+    expect(find.text(daily.cards.single.name), findsOneWidget);
+    expect(store.readings, hasLength(2));
   });
+
+  for (final spread in Spread.values.where(
+    (spread) => spread != Spread.daily,
+  )) {
+    final count = spread.positions.length;
+
+    test('$count-card spreads can sample all 78 cards without repeats', () {
+      final random = Random(42);
+      final drawn = <TarotCard>{};
+
+      for (var i = 0; i < 300; i++) {
+        final cards = drawSpread(spread, random);
+        expect(cards, hasLength(count));
+        expect(cards.toSet(), hasLength(count));
+        drawn.addAll(cards);
+      }
+
+      expect(drawn, unorderedEquals(deck));
+    });
+
+    testWidgets('$count-card spread reveals, stores and opens each position', (
+      tester,
+    ) async {
+      final store = await startApp(tester, width: 320);
+      await tapText(tester, 'Tarot\nSpreads');
+      await tapText(tester, '$count');
+      await tapText(tester, 'Shuffle deck');
+      await tapText(tester, 'Reveal card');
+      for (var i = 1; i < count; i++) {
+        await tapText(tester, 'Reveal next card');
+      }
+
+      final reading = store.readings.single;
+      expect(reading.spread, spread);
+      expect(reading.cards.toSet(), hasLength(count));
+      await tapText(tester, 'View reading');
+      expect(find.text('Your spread'), findsOneWidget);
+
+      for (var i = 1; i < count; i++) {
+        final card = reading.cards[i];
+        final thumbnail = find.byWidgetPredicate(
+          (widget) => widget is CardArtwork && widget.card == card,
+        );
+        await tester.ensureVisible(thumbnail);
+        await tester.tap(thumbnail);
+        await tester.pumpAndSettle();
+        expect(find.text(card.name), findsOneWidget);
+        expect(find.text(spread.positions[i].toUpperCase()), findsOneWidget);
+      }
+
+      await goBack(tester);
+      await goBack(tester);
+      await tapText(tester, 'Reading\nHistory');
+      expect(find.text(spread.title), findsOneWidget);
+      await tapText(tester, 'Daily');
+      expect(find.text('No readings for this spread'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

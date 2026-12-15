@@ -68,11 +68,6 @@ String localDateKey(DateTime date) => [
   date.day.toString().padLeft(2, '0'),
 ].join('-');
 
-TarotCard cardForDay(DateTime date) {
-  final day = int.parse(localDateKey(date).replaceAll('-', ''));
-  return deck[Random(day).nextInt(deck.length)];
-}
-
 List<TarotCard> drawSpread(Spread spread, Random random) {
   final shuffled = List<TarotCard>.of(deck)..shuffle(random);
   return shuffled.take(spread.positions.length).toList(growable: false);

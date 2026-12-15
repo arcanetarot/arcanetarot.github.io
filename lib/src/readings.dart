@@ -88,32 +88,39 @@ class DrawScreen extends StatefulWidget {
 
 class _DrawScreenState extends State<DrawScreen> {
   final _random = math.Random();
-  late final _createdAt = DateTime.now();
-  late List<TarotCard> _cards = _newCards();
+  late List<TarotCard> _cards = _daily
+      ? []
+      : drawSpread(widget.spread, _random);
+  Reading? _completedReading;
   int _revealed = 0;
   int _shuffles = 0;
 
-  List<TarotCard> _newCards() => widget.spread == Spread.daily
-      ? [cardForDay(_createdAt)]
-      : drawSpread(widget.spread, _random);
-
-  bool get _complete => _revealed == _cards.length;
+  bool get _daily => widget.spread == Spread.daily;
+  bool get _complete => _revealed == widget.spread.positions.length;
 
   void _shuffle() {
     setState(() {
-      _cards = _newCards();
+      if (!_daily) _cards = drawSpread(widget.spread, _random);
       _shuffles++;
     });
   }
 
-  Reading _reading() => Reading(widget.spread, _createdAt, _cards);
-
   Future<void> _reveal() async {
     if (_complete) return;
-    setState(() => _revealed++);
+    setState(() {
+      if (_daily) {
+        final reading = widget.store.pickDaily(DateTime.now(), _random);
+        _cards = reading.cards;
+        _completedReading = reading;
+      }
+      _revealed++;
+      if (_complete && !_daily) {
+        _completedReading = Reading(widget.spread, DateTime.now(), _cards);
+      }
+    });
     if (_complete) {
       try {
-        await widget.store.save(_reading());
+        await widget.store.save(_completedReading!);
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -127,17 +134,16 @@ class _DrawScreenState extends State<DrawScreen> {
   }
 
   void _viewReading() {
+    final reading = _completedReading!;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => ReadingResult(reading: _reading()),
-      ),
+      MaterialPageRoute<void>(builder: (_) => ReadingResult(reading: reading)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final current = _revealed > 0 ? _cards[_revealed - 1] : null;
-    final daily = widget.spread == Spread.daily;
+    final daily = _daily;
     final hint = switch ((daily, _revealed, _complete)) {
       (true, 0, _) => 'Take a breath, then tap or swipe the deck.',
       (false, 0, _) => _spreadDetails[widget.spread]!,

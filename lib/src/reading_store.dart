@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,17 +7,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'deck.dart';
 
 class Reading {
-  Reading(this.spread, this.createdAt, List<TarotCard> cards)
-    : cards = List.unmodifiable(cards);
+  Reading(
+    this.spread,
+    this.createdAt,
+    List<TarotCard> cards, {
+    this.personalDaily = false,
+  }) : cards = List.unmodifiable(cards);
 
   final Spread spread;
   final DateTime createdAt;
   final List<TarotCard> cards;
+  final bool personalDaily;
 
   Map<String, Object> toJson() => {
     'spread': spread.name,
     'createdAt': createdAt.toIso8601String(),
     'cards': cards.map((card) => card.id).toList(),
+    if (personalDaily) 'personalDaily': true,
   };
 
   static Reading? decode(String serialized) {
@@ -31,7 +38,12 @@ class Reading {
           .toList();
       if (cards.length == spread.positions.length &&
           ids.toSet().length == cards.length) {
-        return Reading(spread, createdAt, cards);
+        return Reading(
+          spread,
+          createdAt,
+          cards,
+          personalDaily: data['personalDaily'] == true,
+        );
       }
     } on FormatException {
       return null;
@@ -69,15 +81,32 @@ class ReadingStore extends ChangeNotifier {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
-  Reading? dailyFor(DateTime date) {
+  Iterable<Reading> _dailyReadingsOn(DateTime date) {
     final day = localDateKey(date);
-    return _readings
-        .where(
-          (reading) =>
-              reading.spread == Spread.daily &&
-              localDateKey(reading.createdAt) == day,
-        )
-        .firstOrNull;
+    return _readings.where(
+      (reading) =>
+          reading.spread == Spread.daily &&
+          localDateKey(reading.createdAt) == day,
+    );
+  }
+
+  Reading? dailyFor(DateTime date) =>
+      _dailyReadingsOn(date)
+          .where((reading) => reading.personalDaily)
+          .firstOrNull;
+
+  Reading pickDaily(DateTime date, Random random) {
+    final saved = dailyFor(date);
+    if (saved != null) return saved;
+
+    // An old calendar-based draw stays in history. Give the first personal
+    // draw a different card if the old draw is from the same local day.
+    final previous = _dailyReadingsOn(date).firstOrNull?.cards.single;
+    final candidates = previous == null
+        ? deck
+        : deck.where((card) => card.id != previous.id).toList();
+    final card = candidates[random.nextInt(candidates.length)];
+    return Reading(Spread.daily, date, [card], personalDaily: true);
   }
 
   Future<void> enter() async {
