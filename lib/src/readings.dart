@@ -124,6 +124,113 @@ class SpreadScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           const ArcaneDivider(width: 148),
+          const SizedBox(height: 20),
+          ArcaneButton(
+            label: 'Personal question · free preview',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PersonalReadingScreen(store: store),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'An automatic three-card reflection, saved only on this device.',
+            textAlign: TextAlign.center,
+            style: serif(18, color: muted),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class PersonalReadingScreen extends StatefulWidget {
+  const PersonalReadingScreen({super.key, required this.store});
+  final ReadingStore store;
+  @override
+  State<PersonalReadingScreen> createState() => _PersonalReadingScreenState();
+}
+
+class _PersonalReadingScreenState extends State<PersonalReadingScreen> {
+  final controller = TextEditingController();
+  bool saving = false;
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> start() async {
+    final question = controller.text.trim();
+    if (question.isEmpty || saving) return;
+    setState(() => saving = true);
+    final reading = Reading(
+      Spread.three,
+      DateTime.now(),
+      drawSpread(Spread.three, math.Random()),
+      question: question,
+    );
+    try {
+      await widget.store.save(reading);
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => DrawScreen(
+              spread: Spread.three,
+              store: widget.store,
+              prepaid: reading,
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save your reading. Please try again.'),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ArcaneScaffold(
+    back: true,
+    heading: 'Personal question',
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        children: [
+          Text(
+            'What would you like to reflect on?',
+            style: serif(28, italic: true),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Your question stays in this browser. This free preview is an automatic reading, with past, present and future positions.',
+            style: serif(19, color: muted),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: controller,
+            maxLength: 300,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Your question',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+          ArcaneButton(
+            label: 'Create reading',
+            onPressed: controller.text.trim().isEmpty || saving ? null : start,
+          ),
         ],
       ),
     ),
@@ -400,6 +507,15 @@ const _questions = <Suit, List<String>>{
   ],
 };
 
+String _topicReading(TarotCard card, _Lens lens) {
+  final context = switch (lens) {
+    _Lens.love => 'In relationships, consider how this theme shows up in the way you communicate your needs and listen to others. Look for a small, respectful action that supports a connection without assuming what another person feels.',
+    _Lens.career => 'In work and finances, apply this theme to a choice you can influence. Separate what you know from what you still need to ask, then choose a practical next step that fits your resources.',
+    _Lens.growth => 'For personal growth, notice when this theme appears in your habits or expectations. A small experiment can offer useful feedback without requiring an immediate answer or a dramatic change.',
+  };
+  return '${card.name} · ${card.theme}\n\n${card.meaning}\n\n$context\n\n${_questions[card.suit]![lens.index]}';
+}
+
 class ReadingResult extends StatefulWidget {
   const ReadingResult({super.key, required this.reading, required this.store});
 
@@ -451,7 +567,9 @@ class _ReadingResultState extends State<ReadingResult> {
     final reading = widget.reading;
     final card = reading.cards[_index];
     final multiple = reading.cards.length > 1;
-    final resultTitle = multiple ? 'Your spread' : reading.spread.title;
+    final resultTitle = reading.question != null
+        ? 'Personal reflection'
+        : (multiple ? 'Your spread' : reading.spread.title);
 
     return ArcaneScaffold(
       back: true,
@@ -460,6 +578,22 @@ class _ReadingResultState extends State<ReadingResult> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 48),
         child: Column(
           children: [
+            if (reading.question != null) ...[
+              Text('Your question', style: smallCaps(color: violet)),
+              const SizedBox(height: 6),
+              Text(
+                reading.question!,
+                style: serif(22, italic: true),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'A reflection prompted by your question, not an individually written answer.',
+                style: serif(17, color: muted),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+            ],
             if (multiple) ...[
               Text(
                 'Select a card to read its meaning',
@@ -620,7 +754,7 @@ class _ReadingResultState extends State<ReadingResult> {
                             builder: (context) => AlertDialog(
                               title: Text('Unlock ${lens.label} · 3 crystals'),
                               content: const Text(
-                                'Unlock this reflection for this reading.',
+                                'Unlock a themed reflection for this card. It combines the card meaning with a topic prompt.',
                               ),
                               actions: [
                                 TextButton(
@@ -656,7 +790,7 @@ class _ReadingResultState extends State<ReadingResult> {
             if (_lens case final lens?) ...[
               const SizedBox(height: 12),
               Text(
-                _questions[card.suit]![lens.index],
+                _topicReading(card, lens),
                 textAlign: TextAlign.center,
                 style: serif(22, italic: true, color: muted),
               ),
@@ -815,7 +949,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                     ),
                     title: Text(
-                      reading.spread.title,
+                      reading.question == null
+                          ? reading.spread.title
+                          : 'Personal reflection',
                       style: serif(23, weight: 630),
                     ),
                     subtitle: Text(

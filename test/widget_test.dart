@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -132,6 +133,43 @@ void main() {
       expect(await restored.spend(10000, 'Too expensive'), isFalse);
     },
   );
+
+  test('personal question survives saving and restoring a reading', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = ReadingStore(prefs)..restore();
+    final reading = Reading(
+      Spread.three,
+      DateTime.now(),
+      deck.take(3).toList(),
+      question: 'What should I consider?',
+    );
+    await store.save(reading);
+    final restored = ReadingStore(prefs)..restore();
+    expect(restored.readings.single.question, 'What should I consider?');
+    expect(
+      restored.readings.single.cards.map((card) => card.id),
+      reading.cards.map((card) => card.id),
+    );
+  });
+
+  testWidgets('personal question is saved and appears in the result', (
+    tester,
+  ) async {
+    final store = await startApp(tester);
+    await tapText(tester, 'Tarot\nSpreads');
+    await tapText(tester, 'Personal question · free preview');
+    await tester.enterText(find.byType(TextField), 'What can I learn?');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Create reading');
+    for (var i = 0; i < 3; i++) {
+      await tapText(tester, i == 0 ? 'Reveal card' : 'Reveal next card');
+    }
+    await tapText(tester, 'View reading');
+    expect(find.text('What can I learn?'), findsOneWidget);
+    expect(store.readings.single.question, 'What can I learn?');
+    expect(store.balance, 63);
+  });
 
   testWidgets('daily card is saved once and can be revisited', (tester) async {
     final store = await startApp(tester);

@@ -12,18 +12,21 @@ class Reading {
     this.createdAt,
     List<TarotCard> cards, {
     this.personalDaily = false,
+    this.question,
   }) : cards = List.unmodifiable(cards);
 
   final Spread spread;
   final DateTime createdAt;
   final List<TarotCard> cards;
   final bool personalDaily;
+  final String? question;
 
-  Map<String, Object> toJson() => {
+  Map<String, Object?> toJson() => {
     'spread': spread.name,
     'createdAt': createdAt.toIso8601String(),
     'cards': cards.map((card) => card.id).toList(),
     if (personalDaily) 'personalDaily': true,
+    'question': question,
   };
 
   static Reading? decode(String serialized) {
@@ -43,6 +46,7 @@ class Reading {
           createdAt,
           cards,
           personalDaily: data['personalDaily'] == true,
+          question: data['question'] as String?,
         );
       }
     } on FormatException {
