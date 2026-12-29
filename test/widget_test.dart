@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' show Locale;
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart' show TextField;
+import 'package:material_ui/material_ui.dart' show TextField, DropdownButton;
+import 'package:neon_arcane_tarot/src/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,7 +39,7 @@ Future<void> tapText(WidgetTester tester, String text) async {
 Future<void> goBack(WidgetTester tester) async {
   await tester.tap(
     find.byWidgetPredicate(
-      (widget) => widget is DiamondIcon && widget.label == 'Back',
+      (widget) => widget is DiamondIcon && widget.label == tr('Back'),
     ),
   );
   await tester.pumpAndSettle();
@@ -169,6 +171,69 @@ void main() {
     expect(find.text('What can I learn?'), findsOneWidget);
     expect(store.readings.single.question, 'What can I learn?');
     expect(store.balance, 63);
+  });
+
+  test('Russian names and meanings cover the whole deck', () {
+    russian = true;
+    for (final card in deck) {
+      expect(cardName(card), isNot(card.name));
+      expect(tr(card.meaning), isNot(card.meaning));
+      expect(tr(card.theme), isNot(card.theme));
+    }
+    russian = false;
+  });
+
+  testWidgets('language follows device and manual selection is saved', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ru');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = ReadingStore(prefs)..restore();
+    await tester.pumpWidget(NeonArcaneApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.text('Добро пожаловать в'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to'), findsOneWidget);
+    expect(prefs.getString('language.v1'), 'en');
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ru');
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to'), findsOneWidget);
+  });
+
+  testWidgets('Russian daily card and shop fit a narrow screen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'language.v1': 'ru',
+      'entered.v1': true,
+    });
+    final store = ReadingStore(await SharedPreferences.getInstance())
+      ..restore();
+    await tester.pumpWidget(NeonArcaneApp(store: store));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Карта дня');
+    await tapText(tester, 'Открыть карту');
+    await tapText(tester, 'Посмотреть расклад');
+    expect(
+      find.text(cardName(store.readings.single.cards.single)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(tr(store.readings.single.cards.single.meaning)),
+      findsOneWidget,
+    );
+    await goBack(tester);
+    await tapText(tester, 'Магазин кристаллов');
+    expect(find.text('История кристаллов'), findsOneWidget);
   });
 
   testWidgets('daily card is saved once and can be revisited', (tester) async {

@@ -1,3 +1,5 @@
+import 'localization.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -29,12 +31,12 @@ class SpreadScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ArcaneScaffold(
     back: true,
-    heading: 'Tarot Spreads',
+    heading: tr('Tarot Spreads'),
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 65),
       child: Column(
         children: [
-          Text('Choose a spread', style: smallCaps()),
+          Text(tr('Choose a spread'), style: smallCaps()),
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -47,25 +49,31 @@ class SpreadScreen extends StatelessWidget {
                 return DiamondTile(
                   size: tile,
                   number: spread.positions.length,
-                  title: 'Cards',
-                  subtitle: '${spreadPrices[spread]} crystals',
+                  title: tr('Cards'),
+                  subtitle: russian
+                      ? '${spreadPrices[spread]} кристаллов'
+                      : '${spreadPrices[spread]} crystals',
                   onPressed: () async {
                     final price = spreadPrices[spread]!;
                     final confirmed = await showDialog<bool>(
                       context: context,
                       builder: (context) => AlertDialog(
-                        title: Text('${spread.title} · $price crystals'),
+                        title: Text(
+                          '${tr(spread.title)} · $price ${russian ? 'кристаллов' : 'crystals'}',
+                        ),
                         content: Text(
-                          'Your balance: ${store.balance} crystals. The reading will be saved immediately.',
+                          russian
+                              ? 'Баланс: ${store.balance} кристаллов. Расклад будет сразу сохранён.'
+                              : 'Your balance: ${store.balance} crystals. The reading will be saved immediately.',
                         ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(context, false),
-                            child: const Text('Cancel'),
+                            child: Text(tr('Cancel')),
                           ),
                           TextButton(
                             onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Start reading'),
+                            child: Text(tr('Start reading')),
                           ),
                         ],
                       ),
@@ -73,9 +81,9 @@ class SpreadScreen extends StatelessWidget {
                     if (confirmed != true || !context.mounted) return;
                     if (store.balance < price) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text(
-                            'Not enough test crystals. Visit the shop.',
+                            tr('Not enough test crystals. Visit the shop.'),
                           ),
                         ),
                       );
@@ -126,7 +134,7 @@ class SpreadScreen extends StatelessWidget {
           const ArcaneDivider(width: 148),
           const SizedBox(height: 20),
           ArcaneButton(
-            label: 'Personal question · free preview',
+            label: tr('Personal question · free preview'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => PersonalReadingScreen(store: store),
@@ -135,7 +143,9 @@ class SpreadScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'An automatic three-card reflection, saved only on this device.',
+            tr(
+              'An automatic three-card reflection, saved only on this device.',
+            ),
             textAlign: TextAlign.center,
             style: serif(18, color: muted),
           ),
@@ -188,8 +198,8 @@ class _PersonalReadingScreenState extends State<PersonalReadingScreen> {
       if (mounted) {
         setState(() => saving = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not save your reading. Please try again.'),
+          SnackBar(
+            content: Text(tr('Could not save your reading. Please try again.')),
           ),
         );
       }
@@ -199,19 +209,21 @@ class _PersonalReadingScreenState extends State<PersonalReadingScreen> {
   @override
   Widget build(BuildContext context) => ArcaneScaffold(
     back: true,
-    heading: 'Personal question',
+    heading: tr('Personal question'),
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(22),
       child: Column(
         children: [
           Text(
-            'What would you like to reflect on?',
+            tr('What would you like to reflect on?'),
             style: serif(28, italic: true),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           Text(
-            'Your question stays in this browser. This free preview is an automatic reading, with past, present and future positions.',
+            tr(
+              'Your question stays in this browser. This free preview is an automatic reading, with past, present and future positions.',
+            ),
             style: serif(19, color: muted),
             textAlign: TextAlign.center,
           ),
@@ -220,15 +232,15 @@ class _PersonalReadingScreenState extends State<PersonalReadingScreen> {
             controller: controller,
             maxLength: 300,
             maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Your question',
+            decoration: InputDecoration(
+              labelText: tr('Your question'),
               border: OutlineInputBorder(),
             ),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 16),
           ArcaneButton(
-            label: 'Create reading',
+            label: tr('Create reading'),
             onPressed: controller.text.trim().isEmpty || saving ? null : start,
           ),
         ],
@@ -294,8 +306,8 @@ class _DrawScreenState extends State<DrawScreen> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Could not save this reading to history.'),
+            SnackBar(
+              content: Text(tr('Could not save this reading to history.')),
             ),
           );
         }
@@ -317,33 +329,35 @@ class _DrawScreenState extends State<DrawScreen> {
     final current = _revealed > 0 ? _cards[_revealed - 1] : null;
     final daily = _daily;
     final hint = switch ((daily, _revealed, _complete)) {
-      (true, 0, _) => 'Take a breath, then tap or swipe the deck.',
-      (false, 0, _) => _spreadDetails[widget.spread]!,
-      (false, _, false) => 'Next card · ${widget.spread.positions[_revealed]}',
-      (_, _, _) => current!.theme,
+      (true, 0, _) => tr('Take a breath, then tap or swipe the deck.'),
+      (false, 0, _) => tr(_spreadDetails[widget.spread]!),
+      (false, _, false) =>
+        '${russian ? 'Следующая карта' : 'Next card'} · ${position(widget.spread.positions[_revealed])}',
+      (_, _, _) => tr(current!.theme),
     };
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return ArcaneScaffold(
       back: true,
-      heading: widget.spread.title,
+      heading: tr(widget.spread.title),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 7, 20, 44),
         child: Column(
           children: [
             Text(
               current == null
-                  ? 'THE DECK'
+                  ? tr('THE DECK')
                   : (daily
-                        ? 'YOUR CARD'
-                        : widget.spread.positions[_revealed - 1].toUpperCase()),
+                        ? tr('YOUR CARD')
+                        : position(widget.spread.positions[_revealed - 1])
+                              .toUpperCase()),
               style: smallCaps(color: violet),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 7),
             Text(
-              current?.name ??
-                  (daily ? 'Set your intention' : 'Set your focus'),
+              (current == null ? null : cardName(current)) ??
+                  (daily ? tr('Set your intention') : tr('Set your focus')),
               textAlign: TextAlign.center,
               style: serif(33, italic: true),
             ),
@@ -367,7 +381,7 @@ class _DrawScreenState extends State<DrawScreen> {
                         ? GestureDetector(
                             onHorizontalDragEnd: (_) => _reveal(),
                             child: Semantics(
-                              label: 'Reveal card from the deck',
+                              label: tr('Reveal card from the deck'),
                               button: true,
                               child: Material(
                                 type: MaterialType.transparency,
@@ -443,8 +457,10 @@ class _DrawScreenState extends State<DrawScreen> {
             const SizedBox(height: 20),
             ArcaneButton(
               label: _complete
-                  ? 'View reading'
-                  : (current == null ? 'Reveal card' : 'Reveal next card'),
+                  ? tr('View reading')
+                  : (current == null
+                        ? tr('Reveal card')
+                        : tr('Reveal next card')),
               icon: _complete
                   ? Icons.arrow_forward_rounded
                   : Icons.auto_awesome,
@@ -454,7 +470,7 @@ class _DrawScreenState extends State<DrawScreen> {
               const SizedBox(height: 6),
               TextButton.icon(
                 label: Text(
-                  _shuffles == 0 ? 'Shuffle deck' : 'Shuffle again',
+                  _shuffles == 0 ? tr('Shuffle deck') : tr('Shuffle again'),
                   style: serif(20, color: muted),
                 ),
                 icon: const Icon(Icons.shuffle_rounded, size: 17),
@@ -513,7 +529,7 @@ String _topicReading(TarotCard card, _Lens lens) {
     _Lens.career => 'In work and finances, apply this theme to a choice you can influence. Separate what you know from what you still need to ask, then choose a practical next step that fits your resources.',
     _Lens.growth => 'For personal growth, notice when this theme appears in your habits or expectations. A small experiment can offer useful feedback without requiring an immediate answer or a dramatic change.',
   };
-  return '${card.name} · ${card.theme}\n\n${card.meaning}\n\n$context\n\n${_questions[card.suit]![lens.index]}';
+  return '${cardName(card)} · ${tr(card.theme)}\n\n${tr(card.meaning)}\n\n${tr(context)}\n\n${tr(_questions[card.suit]![lens.index])}';
 }
 
 class ReadingResult extends StatefulWidget {
@@ -540,22 +556,22 @@ class _ReadingResultState extends State<ReadingResult> {
   Future<void> _copyReading() async {
     final reading = widget.reading;
     final summary = [
-      'Neon Arcane Tarot · ${reading.spread.title}',
+      'Neon Arcane Tarot · ${tr(reading.spread.title)}',
       for (final (index, card) in reading.cards.indexed)
-        '${reading.spread.positions[index]} — ${card.name}\n${card.meaning}',
+        '${position(reading.spread.positions[index])} — ${cardName(card)}\n${tr(card.meaning)}',
     ].join('\n\n');
     try {
       await Clipboard.setData(ClipboardData(text: summary));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reading copied to clipboard.')),
+          SnackBar(content: Text(tr('Reading copied to clipboard.'))),
         );
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Clipboard is unavailable in this browser.'),
+          SnackBar(
+            content: Text(tr('Clipboard is unavailable in this browser.')),
           ),
         );
       }
@@ -568,8 +584,8 @@ class _ReadingResultState extends State<ReadingResult> {
     final card = reading.cards[_index];
     final multiple = reading.cards.length > 1;
     final resultTitle = reading.question != null
-        ? 'Personal reflection'
-        : (multiple ? 'Your spread' : reading.spread.title);
+        ? tr('Personal reflection')
+        : (multiple ? tr('Your spread') : tr(reading.spread.title));
 
     return ArcaneScaffold(
       back: true,
@@ -579,7 +595,7 @@ class _ReadingResultState extends State<ReadingResult> {
         child: Column(
           children: [
             if (reading.question != null) ...[
-              Text('Your question', style: smallCaps(color: violet)),
+              Text(tr('Your question'), style: smallCaps(color: violet)),
               const SizedBox(height: 6),
               Text(
                 reading.question!,
@@ -588,7 +604,9 @@ class _ReadingResultState extends State<ReadingResult> {
               ),
               const SizedBox(height: 8),
               Text(
-                'A reflection prompted by your question, not an individually written answer.',
+                tr(
+                  'A reflection prompted by your question, not an individually written answer.',
+                ),
                 style: serif(17, color: muted),
                 textAlign: TextAlign.center,
               ),
@@ -596,7 +614,7 @@ class _ReadingResultState extends State<ReadingResult> {
             ],
             if (multiple) ...[
               Text(
-                'Select a card to read its meaning',
+                tr('Select a card to read its meaning'),
                 style: serif(20, color: muted, italic: true),
               ),
               const SizedBox(height: 12),
@@ -608,11 +626,11 @@ class _ReadingResultState extends State<ReadingResult> {
                   for (final (index, candidate) in reading.cards.indexed)
                     Tooltip(
                       message:
-                          '${reading.spread.positions[index]} · ${candidate.name}',
+                          '${position(reading.spread.positions[index])} · ${cardName(candidate)}',
                       child: Semantics(
                         selected: index == _index,
                         label:
-                            '${reading.spread.positions[index]} · ${candidate.name}',
+                            '${position(reading.spread.positions[index])} · ${cardName(candidate)}',
                         child: InkWell(
                           onTap: () => _selectCard(index),
                           borderRadius: BorderRadius.circular(6),
@@ -673,7 +691,7 @@ class _ReadingResultState extends State<ReadingResult> {
                           top: 9,
                           child: DiamondIcon(
                             icon: Icons.open_in_full,
-                            label: 'View full artwork',
+                            label: tr('View full artwork'),
                             onPressed: () => showDialog<void>(
                               context: context,
                               builder: (_) => _ArtworkDialog(card: card),
@@ -686,8 +704,9 @@ class _ReadingResultState extends State<ReadingResult> {
                           right: 12,
                           child: Text(
                             multiple
-                                ? reading.spread.positions[_index].toUpperCase()
-                                : card.suit.label.toUpperCase(),
+                                ? position(reading.spread.positions[_index])
+                                      .toUpperCase()
+                                : tr(card.suit.label).toUpperCase(),
                             textAlign: TextAlign.center,
                             style: smallCaps(color: pale),
                           ),
@@ -700,7 +719,7 @@ class _ReadingResultState extends State<ReadingResult> {
                     child: Column(
                       children: [
                         Text(
-                          card.name,
+                          cardName(card),
                           textAlign: TextAlign.center,
                           style: serif(38, italic: true),
                         ),
@@ -708,13 +727,13 @@ class _ReadingResultState extends State<ReadingResult> {
                         const ArcaneDivider(width: 141),
                         const SizedBox(height: 4),
                         Text(
-                          card.theme,
+                          tr(card.theme),
                           style: serif(21, color: violet),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          card.meaning,
+                          tr(card.meaning),
                           style: serif(22, height: 1.26),
                           textAlign: TextAlign.center,
                         ),
@@ -740,7 +759,7 @@ class _ReadingResultState extends State<ReadingResult> {
                       side: const BorderSide(color: hairline),
                       avatar: Icon(lens.icon, size: 15, color: violet),
                       label: Text(
-                        '${lens.label}${widget.store.isUnlocked(reading, lens.name) ? '' : ' · 3 ✦'}',
+                        '${tr(lens.label)}${widget.store.isUnlocked(reading, lens.name) ? '' : ' · 3 ✦'}',
                         style: serif(19, weight: 650),
                       ),
                       onSelected: (value) async {
@@ -752,19 +771,25 @@ class _ReadingResultState extends State<ReadingResult> {
                           final confirmed = await showDialog<bool>(
                             context: context,
                             builder: (context) => AlertDialog(
-                              title: Text('Unlock ${lens.label} · 3 crystals'),
-                              content: const Text(
-                                'Unlock a themed reflection for this card. It combines the card meaning with a topic prompt.',
+                              title: Text(
+                                russian
+                                    ? 'Открыть: ${tr(lens.label)} · 3 кристалла'
+                                    : 'Unlock ${lens.label} · 3 crystals',
+                              ),
+                              content: Text(
+                                tr(
+                                  'Unlock a themed reflection for this card. It combines the card meaning with a topic prompt.',
+                                ),
                               ),
                               actions: [
                                 TextButton(
                                   onPressed: () =>
                                       Navigator.pop(context, false),
-                                  child: const Text('Cancel'),
+                                  child: Text(tr('Cancel')),
                                 ),
                                 TextButton(
                                   onPressed: () => Navigator.pop(context, true),
-                                  child: const Text('Unlock'),
+                                  child: Text(tr('Unlock')),
                                 ),
                               ],
                             ),
@@ -772,9 +797,11 @@ class _ReadingResultState extends State<ReadingResult> {
                           if (confirmed != true || !context.mounted) return;
                           if (widget.store.balance < 3) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Not enough test crystals. Visit the shop.',
+                                  tr(
+                                    'Not enough test crystals. Visit the shop.',
+                                  ),
                                 ),
                               ),
                             );
@@ -798,7 +825,7 @@ class _ReadingResultState extends State<ReadingResult> {
             if (multiple) ...[
               const SizedBox(height: 6),
               Text(
-                'Consider how the cards connect across their positions.',
+                tr('Consider how the cards connect across their positions.'),
                 style: serif(20, italic: true, color: muted),
                 textAlign: TextAlign.center,
               ),
@@ -807,7 +834,7 @@ class _ReadingResultState extends State<ReadingResult> {
             TextButton.icon(
               onPressed: _copyReading,
               icon: const Icon(Icons.copy_rounded, size: 16),
-              label: Text('Copy reading', style: serif(20, color: violet)),
+              label: Text(tr('Copy reading'), style: serif(20, color: violet)),
             ),
           ],
         ),
@@ -834,13 +861,13 @@ class _ArtworkDialog extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  card.name,
+                  cardName(card),
                   textAlign: TextAlign.center,
                   style: serif(25, italic: true),
                 ),
               ),
               IconButton(
-                tooltip: 'Close artwork',
+                tooltip: tr('Close artwork'),
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.close_rounded),
               ),
@@ -870,7 +897,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) => ArcaneScaffold(
     back: true,
-    heading: 'Reading History',
+    heading: tr('Reading History'),
     child: ListenableBuilder(
       listenable: widget.store,
       builder: (context, child) {
@@ -895,9 +922,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       side: const BorderSide(color: hairline),
                       label: Text(
                         spread == null
-                            ? 'All'
+                            ? tr('All')
                             : (spread == Spread.daily
-                                  ? 'Daily'
+                                  ? tr('Daily')
+                                  : russian
+                                  ? '${spread.positions.length} карт'
                                   : '${spread.positions.length} cards'),
                         style: serif(17, weight: 650),
                       ),
@@ -911,14 +940,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
               const Center(child: ArcaneSigil(size: 100, opacity: .57)),
               const SizedBox(height: 17),
               Text(
-                all.isEmpty ? 'No readings yet' : 'No readings for this spread',
+                all.isEmpty
+                    ? tr('No readings yet')
+                    : tr('No readings for this spread'),
                 style: serif(27, italic: true),
                 textAlign: TextAlign.center,
               ),
               if (all.isEmpty) ...[
                 const SizedBox(height: 7),
                 Text(
-                  'Draw a card or complete a spread to start your history.',
+                  tr('Draw a card or complete a spread to start your history.'),
                   style: serif(21, color: muted),
                   textAlign: TextAlign.center,
                 ),
@@ -950,13 +981,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ),
                     title: Text(
                       reading.question == null
-                          ? reading.spread.title
-                          : 'Personal reflection',
+                          ? tr(reading.spread.title)
+                          : tr('Personal reflection'),
                       style: serif(23, weight: 630),
                     ),
                     subtitle: Text(
                       reading.spread == Spread.daily
-                          ? reading.cards.single.name
+                          ? cardName(reading.cards.single)
+                          : russian
+                          ? '${reading.cards.length} карт'
                           : '${reading.cards.length} cards',
                       style: serif(18, color: muted),
                     ),

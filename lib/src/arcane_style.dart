@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'deck.dart';
+import 'localization.dart';
 
 const ink = Color(0xff170f19);
 const panel = Color(0xff231628);
@@ -109,7 +110,7 @@ class ArcaneScaffold extends StatelessWidget {
                                       padding: const EdgeInsets.only(left: 13),
                                       child: DiamondIcon(
                                         icon: Icons.arrow_back_rounded,
-                                        label: 'Back',
+                                        label: tr('Back'),
                                         onPressed: () =>
                                             Navigator.maybePop(context),
                                       ),
@@ -376,7 +377,9 @@ class CardArtwork extends StatelessWidget {
     card.image,
     fit: fit,
     alignment: alignment,
-    semanticLabel: '${card.name} illustration',
+    semanticLabel: russian
+        ? 'Иллюстрация карты ${cardName(card)}'
+        : '${card.name} illustration',
     errorBuilder: (context, error, trace) => const ColoredBox(
       color: panel,
       child: Center(child: Icon(Icons.image_not_supported)),

@@ -69,6 +69,18 @@ class ReadingStore extends ChangeNotifier {
   final SharedPreferences _preferences;
   final List<Reading> _readings = [];
   bool _entered = false;
+  String? _language;
+  String? get language => _language;
+  Future<void> setLanguage(String? language) async {
+    _language = language;
+    if (language == null) {
+      await _preferences.remove('language.v1');
+    } else {
+      await _preferences.setString('language.v1', language);
+    }
+    notifyListeners();
+  }
+
   int _balance = 60;
   String? _bonusDay;
   final Set<String> _unlocked = {};
@@ -123,6 +135,7 @@ class ReadingStore extends ChangeNotifier {
 
   void restore() {
     _entered = _preferences.getBool(_welcomeKey) ?? false;
+    _language = _preferences.getString('language.v1');
     _balance = _preferences.getInt('wallet.balance.v1') ?? 60;
     _bonusDay = _preferences.getString('wallet.bonus.v1');
     _unlocked.addAll(_preferences.getStringList('wallet.unlocked.v1') ?? []);
