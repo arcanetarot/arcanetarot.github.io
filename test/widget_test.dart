@@ -108,6 +108,31 @@ void main() {
     expect(store.readings, [second, first]);
   });
 
+  test(
+    'wallet grants daily bonus once and preserves unlocked topics',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = ReadingStore(prefs)..restore();
+      final today = DateTime.now();
+      await store.claimDailyBonus(today);
+      final before = store.balance;
+      await store.claimDailyBonus(today);
+      expect(store.balance, before);
+      final reading = Reading(Spread.daily, today, [
+        deck.first,
+      ], personalDaily: true);
+      await store.unlock(reading, 'love');
+      expect(store.balance, before - 3);
+      await store.unlock(reading, 'love');
+      expect(store.balance, before - 3);
+      final restored = ReadingStore(prefs)..restore();
+      expect(restored.isUnlocked(reading, 'love'), isTrue);
+      expect(restored.balance, before - 3);
+      expect(await restored.spend(10000, 'Too expensive'), isFalse);
+    },
+  );
+
   testWidgets('daily card is saved once and can be revisited', (tester) async {
     final store = await startApp(tester);
     await tapText(tester, 'Daily Card');
@@ -178,8 +203,10 @@ void main() {
       tester,
     ) async {
       final store = await startApp(tester, width: 320);
+      await store.addDemoCrystals(100);
       await tapText(tester, 'Tarot\nSpreads');
       await tapText(tester, '$count');
+      await tapText(tester, 'Start reading');
       await tapText(tester, 'Shuffle deck');
       await tapText(tester, 'Reveal card');
       for (var i = 1; i < count; i++) {

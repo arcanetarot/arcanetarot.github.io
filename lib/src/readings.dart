@@ -7,6 +7,13 @@ import 'arcane_style.dart';
 import 'deck.dart';
 import 'reading_store.dart';
 
+const spreadPrices = {
+  Spread.three: 30,
+  Spread.five: 50,
+  Spread.seven: 70,
+  Spread.nine: 100,
+};
+
 const _spreadDetails = <Spread, String>{
   Spread.three: 'Past, present and future',
   Spread.five: 'Understand a situation',
@@ -41,11 +48,58 @@ class SpreadScreen extends StatelessWidget {
                   size: tile,
                   number: spread.positions.length,
                   title: 'Cards',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => DrawScreen(spread: spread, store: store),
-                    ),
-                  ),
+                  subtitle: '${spreadPrices[spread]} crystals',
+                  onPressed: () async {
+                    final price = spreadPrices[spread]!;
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: Text('${spread.title} · $price crystals'),
+                        content: Text(
+                          'Your balance: ${store.balance} crystals. The reading will be saved immediately.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('Start reading'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    if (store.balance < price) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Not enough test crystals. Visit the shop.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    final reading = Reading(
+                      spread,
+                      DateTime.now(),
+                      drawSpread(spread, math.Random()),
+                    );
+                    await store.spend(price, spread.title);
+                    await store.save(reading);
+                    if (context.mounted) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => DrawScreen(
+                            spread: spread,
+                            store: store,
+                            prepaid: reading,
+                          ),
+                        ),
+                      );
+                    }
+                  },
                 );
               }
 
@@ -77,10 +131,16 @@ class SpreadScreen extends StatelessWidget {
 }
 
 class DrawScreen extends StatefulWidget {
-  const DrawScreen({super.key, required this.spread, required this.store});
+  const DrawScreen({
+    super.key,
+    required this.spread,
+    required this.store,
+    this.prepaid,
+  });
 
   final Spread spread;
   final ReadingStore store;
+  final Reading? prepaid;
 
   @override
   State<DrawScreen> createState() => _DrawScreenState();
@@ -90,7 +150,7 @@ class _DrawScreenState extends State<DrawScreen> {
   final _random = math.Random();
   late List<TarotCard> _cards = _daily
       ? []
-      : drawSpread(widget.spread, _random);
+      : (widget.prepaid?.cards ?? drawSpread(widget.spread, _random));
   Reading? _completedReading;
   int _revealed = 0;
   int _shuffles = 0;
@@ -100,7 +160,9 @@ class _DrawScreenState extends State<DrawScreen> {
 
   void _shuffle() {
     setState(() {
-      if (!_daily) _cards = drawSpread(widget.spread, _random);
+      if (!_daily && widget.prepaid == null) {
+        _cards = drawSpread(widget.spread, _random);
+      }
       _shuffles++;
     });
   }
@@ -115,12 +177,13 @@ class _DrawScreenState extends State<DrawScreen> {
       }
       _revealed++;
       if (_complete && !_daily) {
-        _completedReading = Reading(widget.spread, DateTime.now(), _cards);
+        _completedReading =
+            widget.prepaid ?? Reading(widget.spread, DateTime.now(), _cards);
       }
     });
     if (_complete) {
       try {
-        await widget.store.save(_completedReading!);
+        if (widget.prepaid == null) await widget.store.save(_completedReading!);
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -136,7 +199,9 @@ class _DrawScreenState extends State<DrawScreen> {
   void _viewReading() {
     final reading = _completedReading!;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => ReadingResult(reading: reading)),
+      MaterialPageRoute<void>(
+        builder: (_) => ReadingResult(reading: reading, store: widget.store),
+      ),
     );
   }
 
@@ -336,9 +401,10 @@ const _questions = <Suit, List<String>>{
 };
 
 class ReadingResult extends StatefulWidget {
-  const ReadingResult({super.key, required this.reading});
+  const ReadingResult({super.key, required this.reading, required this.store});
 
   final Reading reading;
+  final ReadingStore store;
 
   @override
   State<ReadingResult> createState() => _ReadingResultState();
@@ -539,9 +605,51 @@ class _ReadingResultState extends State<ReadingResult> {
                       backgroundColor: panel,
                       side: const BorderSide(color: hairline),
                       avatar: Icon(lens.icon, size: 15, color: violet),
-                      label: Text(lens.label, style: serif(19, weight: 650)),
-                      onSelected: (value) =>
-                          setState(() => _lens = value ? lens : null),
+                      label: Text(
+                        '${lens.label}${widget.store.isUnlocked(reading, lens.name) ? '' : ' · 3 ✦'}',
+                        style: serif(19, weight: 650),
+                      ),
+                      onSelected: (value) async {
+                        if (!value) {
+                          setState(() => _lens = null);
+                          return;
+                        }
+                        if (!widget.store.isUnlocked(reading, lens.name)) {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: Text('Unlock ${lens.label} · 3 crystals'),
+                              content: const Text(
+                                'Unlock this reflection for this reading.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Unlock'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !context.mounted) return;
+                          if (widget.store.balance < 3) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Not enough test crystals. Visit the shop.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+                          await widget.store.unlock(reading, lens.name);
+                        }
+                        if (mounted) setState(() => _lens = lens);
+                      },
                     ),
                 ],
               ),
@@ -723,7 +831,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ReadingResult(reading: reading),
+                        builder: (_) => ReadingResult(
+                          reading: reading,
+                          store: widget.store,
+                        ),
                       ),
                     ),
                   ),

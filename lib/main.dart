@@ -153,12 +153,13 @@ class _Home extends StatelessWidget {
   }
 
   void _openDaily(BuildContext context) {
+    store.claimDailyBonus(DateTime.now());
     final reading = store.dailyFor(DateTime.now());
     _open(
       context,
       reading == null
           ? DrawScreen(spread: Spread.daily, store: store)
-          : ReadingResult(reading: reading),
+          : ReadingResult(reading: reading, store: store),
     );
   }
 
@@ -233,11 +234,69 @@ class _Home extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(height: 38),
+              const SizedBox(height: 20),
+              ListenableBuilder(
+                listenable: store,
+                builder: (context, _) => Text(
+                  '✦ ${store.balance} test crystals',
+                  style: serif(23, color: violet),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _open(context, _Shop(store: store)),
+                icon: const Icon(Icons.diamond_outlined),
+                label: Text('Crystal shop', style: serif(21)),
+              ),
+              const SizedBox(height: 18),
               const ArcaneDivider(width: 118),
               const SizedBox(height: 40),
             ],
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Shop extends StatelessWidget {
+  const _Shop({required this.store});
+  final ReadingStore store;
+  @override
+  Widget build(BuildContext context) => ArcaneScaffold(
+    back: true,
+    heading: 'Crystal shop',
+    child: ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Text('Test balance: ${store.balance} crystals', style: serif(25)),
+            const SizedBox(height: 10),
+            Text(
+              'Prototype only. No payment is collected. Package prices are proposed.',
+              textAlign: TextAlign.center,
+              style: serif(19, color: muted),
+            ),
+            for (final pack in [
+              (100, r'$2.99'),
+              (300, r'$6.99'),
+              (800, r'$14.99'),
+            ])
+              ListTile(
+                title: Text('${pack.$1} crystals', style: serif(23)),
+                subtitle: Text('Example price ${pack.$2}'),
+                trailing: TextButton(
+                  onPressed: () => store.addDemoCrystals(pack.$1),
+                  child: const Text('Add test crystals'),
+                ),
+              ),
+            const ArcaneDivider(),
+            const SizedBox(height: 16),
+            Text('Crystal activity', style: serif(25)),
+            for (final entry in store.transactions)
+              ListTile(dense: true, title: Text(entry)),
+          ],
         ),
       ),
     ),

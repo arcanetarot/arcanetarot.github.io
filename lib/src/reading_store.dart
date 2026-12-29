@@ -65,12 +65,68 @@ class ReadingStore extends ChangeNotifier {
   final SharedPreferences _preferences;
   final List<Reading> _readings = [];
   bool _entered = false;
+  int _balance = 60;
+  String? _bonusDay;
+  final Set<String> _unlocked = {};
+  final List<String> _transactions = [];
+  int get balance => _balance;
+  List<String> get transactions => List.unmodifiable(_transactions);
+  bool isUnlocked(Reading reading, String topic) =>
+      _unlocked.contains('${reading.createdAt.toIso8601String()}:$topic');
+
+  Future<void> _saveWallet() async {
+    await _preferences.setInt('wallet.balance.v1', _balance);
+    await _preferences.setString('wallet.bonus.v1', _bonusDay ?? '');
+    await _preferences.setStringList('wallet.unlocked.v1', _unlocked.toList());
+    await _preferences.setStringList('wallet.transactions.v1', _transactions);
+    notifyListeners();
+  }
+
+  Future<void> claimDailyBonus(DateTime now) async {
+    final today = localDateKey(now);
+    if (_bonusDay == today) return;
+    _bonusDay = today;
+    _balance += 3;
+    _transactions.insert(0, '+3 · Daily bonus · $today');
+    await _saveWallet();
+  }
+
+  Future<bool> spend(int amount, String description) async {
+    if (_balance < amount) return false;
+    _balance -= amount;
+    _transactions.insert(0, '-$amount · $description');
+    await _saveWallet();
+    return true;
+  }
+
+  Future<void> unlock(Reading reading, String topic) async {
+    final key = '${reading.createdAt.toIso8601String()}:$topic';
+    if (_unlocked.contains(key) || _balance < 3) return;
+    _balance -= 3;
+    _unlocked.add(key);
+    _transactions.insert(0, '-3 · $topic · ${localDateKey(reading.createdAt)}');
+    await _saveWallet();
+  }
+
+  Future<void> addDemoCrystals(int amount) async {
+    _balance += amount;
+    _transactions.insert(0, '+$amount · Test crystals');
+    await _saveWallet();
+  }
 
   List<Reading> get readings => List.unmodifiable(_readings);
   bool get entered => _entered;
 
   void restore() {
     _entered = _preferences.getBool(_welcomeKey) ?? false;
+    _balance = _preferences.getInt('wallet.balance.v1') ?? 60;
+    _bonusDay = _preferences.getString('wallet.bonus.v1');
+    _unlocked.addAll(_preferences.getStringList('wallet.unlocked.v1') ?? []);
+    _transactions.addAll(
+      _preferences.getStringList('wallet.transactions.v1') ??
+          ['+60 · Welcome gift'],
+    );
+    claimDailyBonus(DateTime.now());
     _readings
       ..clear()
       ..addAll(
